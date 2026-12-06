@@ -106,7 +106,11 @@ find ~/Library/Application\ Support/Google/Chrome -maxdepth 2 -type d \( -name "
 du -sh ~/Library/Logs/* 2>/dev/null | sort -rh | awk 'NR<=10'
 ```
 
-**Trash**:
+**Trash** — ask before doing this one, don't fold it into a general "clear all caches"
+yes. Trash can hold anything: files the user actually deleted, but also things an
+installer/uninstaller staged there pending review, or an app mid-update moved there
+temporarily. It's not unambiguously regenerable the way a cache is, so confirm it
+specifically ("mau aku kosongin Trash juga? isinya ada X item, Y size"):
 ```bash
 rm -rf ~/.Trash/*
 ```
@@ -121,11 +125,24 @@ rm -rf ~/.Trash/*
   to clear.
 - **`/private/var/vm/sleepimage`** — macOS's hibernation image. System-managed, don't
   touch manually.
-- **Local APFS snapshots** (`tmutil listlocalsnapshots /`) — macOS creates and thins
-  these automatically, including an aggressive auto-thin when free space gets
-  critically low. If `Avail` jumps up by many GB without a matching deletion, this is
-  usually why. Don't force-delete snapshots tied to `com.apple.os.update-*` (pending
-  OS update prep) — let the system manage them.
+- **Local APFS snapshots** (`tmutil listlocalsnapshots /`) — two different kinds, with
+  opposite advice:
+  - `com.apple.os.update-*` snapshots are tied to pending macOS update prep. Leave
+    these for the system to manage; it thins them automatically, including an
+    aggressive auto-thin when free space gets critically low.
+  - `com.apple.TimeMachine.*` snapshots are the real recurring offender. macOS
+    creates one of these as a local fallback whenever Time Machine tries to back up
+    and the destination disk isn't reachable. Each one pins the disk blocks of every
+    file that existed at that moment — so deleting caches *afterward* doesn't actually
+    free the space, because the snapshot still holds a reference to the old blocks.
+    This is why `Avail` can stay flat (or even drop) right after clearing several GB
+    of cache: check `tmutil listlocalsnapshots /` whenever that happens. These are
+    safe to delete (`tmutil deletelocalsnapshots <date>`, no sudo needed for the
+    owning user) — it only removes the local shadow copy, not any backup that
+    actually completed on the external drive. If this keeps recurring, the real fix
+    is making sure the Time Machine destination is reachable on its usual schedule
+    (or turning automatic backups off until it is) — see Step 3, which also prunes
+    these automatically.
 - Anything in a Containers/Group Containers path that isn't literally a `Caches`
   subfolder.
 
@@ -152,16 +169,24 @@ cleanup under 15GB, check every 15 minutes: `bash scripts/install-heartbeat.sh 1
 What it does: copies `scripts/disk-heartbeat.sh` to `~/bin/`, writes a `launchd`
 LaunchAgent plist to `~/Library/LaunchAgents/`, and loads it. From then on, every
 `interval_seconds`, it checks `df`, and if `Avail` is under the threshold, it clears
-CloudKit cache, DerivedData, iOS DeviceSupport, unavailable simulators, and Trash —
-the same categories already confirmed safe above — logs what happened to
-`~/Library/Logs/disk-heartbeat.log`, and fires a macOS notification.
+CloudKit cache, DerivedData, iOS DeviceSupport, unavailable simulators, and any stale
+`com.apple.TimeMachine.*` local snapshots (the usual real cause of a plateau — see
+above) — logs what happened to `~/Library/Logs/disk-heartbeat.log`, and fires a macOS
+notification.
 
-**Important implementation detail:** the heartbeat empties Trash with
-`rm -rf ~/.Trash/*` directly, *not* by asking Finder to do it via `osascript`/
-AppleScript. Driving Finder through AppleScript needs a one-time Automation
-permission grant, and in a background `launchd` job there's no one at the keyboard to
-approve that dialog — the job just hangs silently at that step forever. Keep the
-heartbeat script free of any step that could need an interactive permission prompt.
+**The heartbeat deliberately never touches Trash.** An earlier version did
+(`rm -rf ~/.Trash/*`), reasoning it was just as regenerable as the caches above — it
+is not. In practice an app (Visual Studio Code) had been sitting in Trash pending
+review, and the unattended heartbeat deleted it permanently before anyone looked.
+Nothing in the categories above carries that risk; Trash uniquely does, because
+anything can end up there. If disk space is still tight after the automatic
+categories run, surface that to the user and let them decide about Trash themselves.
+
+**Second implementation detail:** avoid any step that could need an interactive
+permission prompt (e.g. driving Finder via `osascript`/AppleScript needs a one-time
+Automation grant). A background `launchd` job has no one at the keyboard to approve
+a dialog — it just hangs silently at that step forever. Both `rm -rf` and `tmutil`
+need no such grant for paths/snapshots the running user owns.
 
 Check it's working:
 ```bash
