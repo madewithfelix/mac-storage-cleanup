@@ -201,3 +201,28 @@ bash scripts/uninstall-heartbeat.sh
 Make clear to the user before installing: this will run unattended and delete files
 in the categories above without asking again each time. That's the point of it, but
 say so explicitly so it's an informed yes, not a surprise later.
+
+## Step 4 — Optional: auto-enable Time Machine only when its disk is connected
+
+If the recurring cause (see above) is Time Machine falling back to local snapshots
+because its destination disk isn't always plugged in, the real fix is making sure
+automatic backups are only *attempted* while that disk is actually reachable. This
+needs a tiny root-level watcher, because `tmutil enable`/`disable` both require root.
+
+```bash
+sudo bash scripts/install-tm-auto-toggle.sh ["Disk Name"]
+```
+
+This is the **one unavoidable sudo step** in this whole skill — installing a
+LaunchDaemon into `/Library/LaunchDaemons` and toggling Time Machine both require
+root, and Claude has no path to a user's password, by design. Tell the user plainly
+that this one command needs to be run by them, in their own terminal, and that
+everything else in this skill works without that. If the disk name is omitted, the
+installer reads it from `tmutil destinationinfo`.
+
+After this one-time setup, it's fully automatic: plugging the backup disk in enables
+automatic backups, unplugging it disables them, logged to
+`/var/log/tm-auto-toggle.log`. Uninstall the same way:
+```bash
+sudo bash scripts/uninstall-tm-auto-toggle.sh
+```
