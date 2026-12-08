@@ -29,6 +29,15 @@ if [ "$before_gb" -lt "$THRESHOLD_GB" ]; then
   rm -rf "$HOME/Library/Developer/Xcode/iOS DeviceSupport/"* 2>/dev/null
   /usr/bin/xcrun simctl delete unavailable 2>/dev/null
 
+  # Dev-tool package/build caches: each is explicitly named "cache" by its
+  # own tool and is re-downloaded or rebuilt on demand, so safe to wipe blind.
+  rm -rf "$HOME/.npm/_npx/"* 2>/dev/null
+  rm -rf "$HOME/.cache/uv/"* 2>/dev/null
+  rm -rf "$HOME/.cache/codex-runtimes/"* 2>/dev/null
+  rm -rf "$HOME/.codex/cache/"* 2>/dev/null
+  rm -rf "$HOME/Library/Caches/Homebrew/"* 2>/dev/null
+  rm -rf "$HOME/.gradle/caches/"* 2>/dev/null
+
   # Stale local Time Machine snapshots are the usual real cause of disk
   # staying full even after clearing caches above: when the backup
   # destination isn't reachable, macOS falls back to a local APFS snapshot

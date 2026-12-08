@@ -169,10 +169,23 @@ cleanup under 15GB, check every 15 minutes: `bash scripts/install-heartbeat.sh 1
 What it does: copies `scripts/disk-heartbeat.sh` to `~/bin/`, writes a `launchd`
 LaunchAgent plist to `~/Library/LaunchAgents/`, and loads it. From then on, every
 `interval_seconds`, it checks `df`, and if `Avail` is under the threshold, it clears
-CloudKit cache, DerivedData, iOS DeviceSupport, unavailable simulators, and any stale
-`com.apple.TimeMachine.*` local snapshots (the usual real cause of a plateau — see
-above) — logs what happened to `~/Library/Logs/disk-heartbeat.log`, and fires a macOS
-notification.
+CloudKit cache, DerivedData, iOS DeviceSupport, unavailable simulators, dev-tool
+package/build caches (npx, uv, Codex runtimes, Homebrew downloads, Gradle caches —
+anything a tool itself calls "cache" and rebuilds/re-downloads on demand), and any
+stale `com.apple.TimeMachine.*` local snapshots (the usual real cause of a plateau —
+see above) — logs what happened to `~/Library/Logs/disk-heartbeat.log`, and fires a
+macOS notification.
+
+**Why the dev-tool cache list exists:** once the CloudKit/Xcode/snapshot categories
+are already empty, the heartbeat has nothing left to clean and `Avail` plateaus even
+though real reclaimable space keeps piling up elsewhere — `~/.npm/_npx`, `~/.cache/uv`,
+`~/.cache/codex-runtimes`, `~/.codex/cache`, `~/Library/Caches/Homebrew`,
+`~/.gradle/caches` are all exactly that: tool-managed caches with no ambiguity about
+safety, just never covered by the original category list. If the heartbeat plateaus
+again on a machine with other dev tools installed (pnpm, cargo, go, Composer, etc.),
+check `du -sh ~/.* ~/Library/Caches/* 2>/dev/null | sort -rh | awk 'NR<=20'` for the
+next offender and add it the same way — a directory a tool itself names "cache" is
+fair game without asking each time.
 
 **The heartbeat deliberately never touches Trash.** An earlier version did
 (`rm -rf ~/.Trash/*`), reasoning it was just as regenerable as the caches above — it
