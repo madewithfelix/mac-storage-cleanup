@@ -10,8 +10,27 @@
 
 HDD_NAME="${1:-__HDD_NAME__}"
 LOG="/var/log/tm-auto-toggle.log"
+STATE_FILE="/var/tmp/tm-auto-toggle.state"
 
+# WatchPaths on /Volumes fires on any change there (another disk mounting,
+# Time Machine's own snapshot activity, etc.), not just this one disk — so
+# this can run several times a second for a single real plug/unplug event.
+# Only act (and only log) when the connected/disconnected state actually
+# changed since last run, instead of re-running tmutil and re-logging every
+# single time the watcher fires.
 if [ -d "/Volumes/${HDD_NAME}" ]; then
+  current="connected"
+else
+  current="disconnected"
+fi
+
+previous=$(cat "$STATE_FILE" 2>/dev/null)
+if [ "$current" = "$previous" ]; then
+  exit 0
+fi
+echo "$current" > "$STATE_FILE"
+
+if [ "$current" = "connected" ]; then
   /usr/bin/tmutil enable
   echo "[$(date '+%Y-%m-%d %H:%M:%S')] ${HDD_NAME} connected -> Time Machine enabled" >> "$LOG"
 else
